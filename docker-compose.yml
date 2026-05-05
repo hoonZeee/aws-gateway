@@ -1,0 +1,8 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - GATEWAY_SECRET=${GATEWAY_SECRET}
+    restart: unless-stopped
