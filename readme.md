@@ -1,8 +1,112 @@
-### AWS-GATEWAY 실습
+# AWS API Gateway 실습
 
-#### EC2에 서버 빌드 완료
+## AWS API Gateway란?
 
-#### AWS 리소스 생성 
+클라이언트와 백엔드 서버 사이에 위치하는 관리형 API 프록시 서비스
+
+클라이언트는 백엔드 서버에 직접 접근하지 않고 API Gateway를 통해서만 요청을 보낸다.
+
+```
+Client → API Gateway → Backend (EC2, Lambda 등)
+```
+
+주요 기능
+- **인증/인가** : 요청 헤더, API Key, JWT 등으로 접근 제어
+- **Rate Limit** : 초당 요청 수 제한, 초과 시 429 반환
+- **라우팅** : URL 경로별로 다른 백엔드로 트래픽 분산
+
+---
+
+## 프로젝트 목적
+
+AWS API Gateway를 직접 구성하고, 실제 트래픽 흐름을 검증하는 실습 프로젝트.
+
+### 목표
+- **인증** : API Gateway를 통한 요청만 허용하고, EC2 직접 접근은 차단
+- **Rate Limit** : API Gateway Usage Plan으로 초당 요청 수를 제어
+
+```
+Client → API Gateway → EC2 (Spring Boot)   ✅ 정상
+Client → EC2 직접 IP:Port 접근             ❌ 403 차단
+```
+
+---
+
+## 기술 스택
+
+- Java 21 / Spring Boot 3.5
+- Spring Security, Spring Web, Actuator
+- Docker / Docker Compose
+- AWS EC2, AWS API Gateway (REST API)
+
+---
+
+## 백엔드 구조
+
+API Gateway 학습이 메인 목적이라 백엔드는 최소한으로만 구성했다.
+
+```
+src/main/java/com/example/gateway/
+├── controller/
+│   ├── HealthController.java   → GET /health
+│   └── ApiController.java      → GET /api/hello, GET /api/info
+└── security/
+    ├── GatewayAuthFilter.java  → X-Gateway-Secret 헤더 검증 필터
+    └── SecurityConfig.java     → Spring Security 설정
+```
+
+---
+
+## 핵심 구현
+
+### 인증 흐름
+
+API Gateway가 EC2로 요청을 보낼 때 `X-Gateway-Secret` 헤더를 자동으로 심어준다.
+Spring Boot는 이 헤더가 있는지, 값이 맞는지만 검증한다.
+
+**GatewayAuthFilter.java**
+```java
+String secret = request.getHeader("X-Gateway-Secret");
+
+if (!gatewaySecret.equals(secret)) {
+    response.setStatus(HttpServletResponse.SC_FORBIDDEN); // 403
+    return;
+}
+```
+
+헤더가 없거나 값이 틀리면 즉시 403을 반환하고 필터 체인을 종료한다.
+EC2에 직접 접근하면 헤더가 없으니 무조건 막힌다.
+
+**SecurityConfig.java**
+
+Spring Security 기본 설정이 모든 요청에 인증을 요구하기 때문에, `anyRequest().permitAll()`로 간섭을 끄고 인증 판단을 전적으로 `GatewayAuthFilter`에 위임한다.
+
+```java
+http
+    .csrf(AbstractHttpConfigurer::disable)
+    .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+```
+
+### 시크릿 값 관리
+
+`application.yml`에서 환경변수로 주입받는다. 없으면 로컬 개발용 기본값을 사용한다.
+
+```yaml
+gateway:
+  secret: ${GATEWAY_SECRET:local-dev-secret}
+```
+
+EC2에서는 `.env` 파일로 실제 값을 주입한다.
+
+```
+GATEWAY_SECRET=gateway-jihoon-secret
+```
+
+---
+
+## EC2에 서버 빌드 완료
+
+#### AWS Gateway 리소스 생성 
 
 리소스 생성 과정
 
@@ -89,3 +193,5 @@ curl http://3.107.183.53:8080/health
 curl https://1le7zur628.execute-api.ap-southeast-2.amazonaws.com/dev/health
 
 ```
+
+### 로컬에서 테스트할때 gateway를 끄는법.
