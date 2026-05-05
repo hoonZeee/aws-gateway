@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: gateway
+
+server:
+  port: 8080
+
+gateway:
+  secret: ${GATEWAY_SECRET:local-dev-secret}
