@@ -11,7 +11,7 @@ Client → API Gateway → Backend (EC2, Lambda 등)
 ```
 
 주요 기능
-- **인증/인가** : 요청 헤더, API Key, JWT 등으로 접근 제어
+- **인증/인가** : 요청 헤더, API Key 등으로 접근 제어
 - **Rate Limit** : 초당 요청 수 제한, 초과 시 429 반환
 - **라우팅** : URL 경로별로 다른 백엔드로 트래픽 분산
 
