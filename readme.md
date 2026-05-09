@@ -194,4 +194,64 @@ curl https://1le7zur628.execute-api.ap-southeast-2.amazonaws.com/dev/health
 
 ```
 
-### 로컬에서 테스트할때 gateway를 끄는법.
+#### 로컬에서 테스트할때 gateway를 끄는법.
+
+
+### API Rate Limit 설정
+
+#### 왜 필요한가
+
+백엔드 서버는 처리할 수 있는 요청 수에 한계가 있다. 특정 클라이언트가 짧은 시간에 과도한 요청을 보내면 서버 자원이 고갈되고, 다른 정상 사용자까지 영향을 받는다.
+
+예를 들어 이런 상황에서 Rate Limit이 필요하다.
+- 크롤러나 봇이 API를 무한 호출하는 경우
+- 특정 사용자가 버그나 의도적으로 반복 요청을 쏟아내는 경우
+- 파트너사별로 호출 한도를 다르게 가져가야 하는 경우
+
+API Gateway의 Usage Plan을 쓰면 애플리케이션 코드 수정 없이 Gateway 레벨에서 제어할 수 있다.
+
+---
+
+#### 설정 방식
+
+**API Key 발급**
+
+Rate Limit은 IP 기반이 아니라 **API Key 기반**으로 동작한다. 클라이언트는 요청 헤더에 API Key를 담아서 보내야 하고, Key가 없으면 요청 자체가 막힌다.
+
+```
+x-api-key: 발급받은키값
+```
+
+Key를 사용자별, 서비스별, 파트너사별로 다르게 발급하면 각각 다른 한도를 적용할 수 있다.
+
+**Usage Plan 설정**
+
+| 항목 | 설명 |
+|------|------|
+| 속도 (Rate) | 초당 허용 요청 수 |
+| 버스트 (Burst) | 순간적으로 허용하는 최대 요청 수 |
+| 할당량 (Quota) | 일/주/월 단위 총 허용 요청 수 |
+
+이 실습에서는 Rate 5, Burst 2로 설정했다. 한도 초과 시 API Gateway가 **429 Too Many Requests**를 반환한다. EC2까지 요청이 도달하지 않는다.
+
+**연결 구조**
+
+```
+API Key → Usage Plan → API Stage (dev)
+                    ↓
+            메서드에 API Key Required 설정
+```
+
+Usage Plan 단독으로는 동작하지 않는다. API Key, Stage, 메서드 설정 세 가지가 모두 연결되어야 한다. 설정 변경 후에는 반드시 **재배포**해야 적용된다.
+
+---
+
+#### 검증
+
+```bash
+# API Key 없이 → 403
+curl -s -o /dev/null -w "%{http_code}" https://1le7zur628.execute-api.ap-southeast-2.amazonaws.com/dev/health
+
+# API Key 있이 → 200
+curl -s -H "x-api-key: 발급받은키값" https://1le7zur628.execute-api.ap-southeast-2.amazonaws.com/dev/health
+```
